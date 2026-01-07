@@ -1,7 +1,7 @@
 local M = {}
 
 M.state = {
-	opts = opts or {},
+	opts = {},
 	active_handlers = {},
 	cache = {},
 	symbols = {},
@@ -11,18 +11,23 @@ local function fetch_cache()
 	local file = io.open(M.state.opts.symbols_file, "r")
 	if file then
 		local json = file:read("*a")
-		if json then
+		if json and json ~= "" then
 			M.state.cache = vim.fn.json_decode(json)
 		end
+		file:close()
 	end
-	file:close()
 end
 
 local function store_cache()
 	local file = io.open(M.state.opts.symbols_file, "w+")
+	assert(file, "Unable to write to file: " .. vim.inspect(file))
 	file:write(vim.fn.json_encode(M.state.cache))
 	file:close()
 	M.state.cache = {}
+end
+
+function M.clear_cache()
+	os.remove(M.state.opts.symbols_file)
 end
 
 --- @param opts { filetypes: {[string]:string} }
@@ -201,6 +206,17 @@ function M.dep_picker(opts)
 		}
 	end
 
+	if not opts.tiebreak then
+		opts.tiebreak = function(l, r, _)
+			if l.value.direct and not r.value.direct then
+				return true
+			elseif r.value.direct and not l.value.direct then
+				return false
+			end
+
+			return #l.value.path < #r.value.path
+		end
+	end
 	pickers.new(opts, {
 		prompt_title = "Dependency Picker",
 		finder = finders.new_table {
